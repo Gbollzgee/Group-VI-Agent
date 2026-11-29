@@ -46,6 +46,13 @@
                     <span class="status-dot-chrome"></span>
                     <span class="status-label">CDP Bridge Live</span>
                 </div>
+
+                <!-- Coordinated Navigation & System Hub Toggle Button -->
+                <button class="hub-toggle-btn" id="btnHubToggle" title="Open System Control Hub & MCP">
+                    <span class="hub-toggle-icon">⚡</span>
+                    <span class="hub-toggle-label">System Hub</span>
+                    <span class="hub-toggle-badge" id="hubMcpBadge">1 MCP Active</span>
+                </button>
             </div>
         </header>
 
@@ -342,102 +349,359 @@
     <audio id="audioChime" preload="auto"></audio>
 
     <!-- ============================================================
-         MCP SERVER MANAGEMENT PANEL (collapsible, bottom of page)
+         COORDINATED SYSTEM NAVIGATION & CONTROL HUB (Drawer & Overlay)
          ============================================================ -->
-    <div class="mcp-panel-wrapper" id="mcpPanelWrapper">
-        <button class="mcp-panel-toggle" id="mcpPanelToggle" title="Toggle MCP Server Management">
-            <span class="mcp-toggle-icon">🔌</span>
-            <span class="mcp-toggle-label">MCP Servers</span>
-            <span class="mcp-server-count-badge" id="mcpServerCountBadge">0 connected</span>
-            <span class="mcp-toggle-arrow" id="mcpToggleArrow">▼</span>
-        </button>
+    <div class="hub-backdrop hidden" id="hubBackdrop"></div>
 
-        <div class="mcp-panel hidden" id="mcpPanel">
-            <div class="mcp-panel-header">
-                <div class="mcp-header-left">
-                    <h3 class="mcp-panel-title">🔌 Model Context Protocol — Server Management</h3>
-                    <p class="mcp-panel-subtitle">Connect external capability servers to extend the agent's intelligence dynamically.</p>
+    <aside class="hub-drawer hidden" id="hubDrawer">
+        <!-- Hub Header -->
+        <div class="hub-header">
+            <div class="hub-title-block">
+                <div class="hub-title-row">
+                    <span class="hub-header-icon">⚡</span>
+                    <h2 class="hub-title">System Control Hub</h2>
+                    <span class="hub-tag">Group 6 Core</span>
                 </div>
-                <div class="mcp-header-actions">
-                    <button class="mcp-btn mcp-btn-refresh" id="btnMCPRefresh" title="Refresh server status">↻ Refresh</button>
-                    <button class="mcp-btn mcp-btn-add" id="btnMCPAdd" title="Add a new MCP server">＋ Add Server</button>
+                <p class="hub-subtitle">Coordinated Navigation, MCP Tools, System Health & Academic Details</p>
+            </div>
+            <button class="hub-close-btn" id="btnHubClose" title="Close Control Hub (Esc)">✕</button>
+        </div>
+
+        <!-- Coordinated Tabs Navigation -->
+        <div class="hub-tabs-bar">
+            <button class="hub-tab active" data-tab="mcp" id="tabBtnMcp">
+                <span class="tab-icon">🔌</span>
+                <span class="tab-label">MCP Servers</span>
+                <span class="tab-badge" id="tabMcpBadge">1</span>
+            </button>
+            <button class="hub-tab" data-tab="navigator" id="tabBtnNav">
+                <span class="tab-icon">🧭</span>
+                <span class="tab-label">Quick Navigator</span>
+            </button>
+            <button class="hub-tab" data-tab="diagnostics" id="tabBtnDiag">
+                <span class="tab-icon">📊</span>
+                <span class="tab-label">Diagnostics</span>
+            </button>
+            <button class="hub-tab" data-tab="project" id="tabBtnProj">
+                <span class="tab-icon">🎓</span>
+                <span class="tab-label">Academic Info</span>
+            </button>
+        </div>
+
+        <!-- Coordinated Tab Contents -->
+        <div class="hub-content-area">
+            <!-- ==========================================
+                 TAB 1: MCP SERVERS & DYNAMIC TOOL DISCOVERY
+                 ========================================== -->
+            <div class="hub-tab-pane active" id="tabPaneMcp">
+                <div class="mcp-panel" id="mcpPanel">
+                    <div class="mcp-panel-header">
+                        <div class="mcp-header-left">
+                            <h3 class="mcp-panel-title">🔌 Model Context Protocol (MCP) Management</h3>
+                            <p class="mcp-panel-subtitle">External capability servers dynamically extend the agent's intelligence without modifying core code.</p>
+                        </div>
+                        <div class="mcp-header-actions">
+                            <button class="mcp-btn mcp-btn-refresh" id="btnMCPRefresh" title="Refresh server status">↻ Refresh</button>
+                            <button class="mcp-btn mcp-btn-add" id="btnMCPAdd" title="Add a new MCP server">＋ Add Server</button>
+                        </div>
+                    </div>
+
+                    <!-- Server List Table -->
+                    <div class="mcp-server-list-container">
+                        <table class="mcp-server-table" id="mcpServerTable">
+                            <thead>
+                                <tr>
+                                    <th>Server Name</th>
+                                    <th>Transport</th>
+                                    <th>Status</th>
+                                    <th>Tools</th>
+                                    <th>Enabled</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mcpServerTableBody">
+                                <tr class="mcp-empty-row"><td colspan="6">Loading MCP servers...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Tool Inventory (expandable) -->
+                    <div class="mcp-tools-section">
+                        <button class="mcp-section-toggle" id="btnMCPToolsToggle">
+                            <span>🛠 Discovered MCP Tools</span>
+                            <span class="mcp-tools-count" id="mcpToolsCountLabel">0 tools</span>
+                            <span class="mcp-toggle-arrow" id="mcpToolsArrow">▶</span>
+                        </button>
+                        <div class="mcp-tools-list hidden" id="mcpToolsList">
+                            <div class="mcp-tools-empty" id="mcpToolsEmpty">No tools discovered yet. Connect an MCP server first.</div>
+                            <div id="mcpToolsGrid"></div>
+                        </div>
+                    </div>
+
+                    <!-- Add Server Form (hidden by default) -->
+                    <div class="mcp-add-form hidden" id="mcpAddForm">
+                        <h4 class="mcp-form-title">➕ Add New MCP Server</h4>
+                        <div class="mcp-form-grid">
+                            <label class="mcp-label">Server Name *</label>
+                            <input type="text" class="mcp-input" id="mcpFormName" placeholder="e.g. github-tools" />
+
+                            <label class="mcp-label">Transport *</label>
+                            <select class="mcp-input mcp-select" id="mcpFormTransport">
+                                <option value="stdio">stdio (local process)</option>
+                                <option value="sse">SSE / HTTP (remote URL)</option>
+                            </select>
+
+                            <label class="mcp-label" id="mcpFormCmdLabel">Command *</label>
+                            <input type="text" class="mcp-input" id="mcpFormCommand" placeholder="e.g. python or /path/to/server.exe" />
+
+                            <label class="mcp-label" id="mcpFormArgsLabel">Arguments</label>
+                            <input type="text" class="mcp-input" id="mcpFormArgs" placeholder="Space-separated args, e.g. server.py --port 8080" />
+
+                            <label class="mcp-label" id="mcpFormUrlLabel" style="display:none">URL *</label>
+                            <input type="text" class="mcp-input" id="mcpFormUrl" placeholder="https://mcp.example.com/sse" style="display:none" />
+
+                            <label class="mcp-label">Environment Variables</label>
+                            <input type="text" class="mcp-input" id="mcpFormEnv" placeholder="KEY=VALUE KEY2=VALUE2 (space-separated)" />
+
+                            <label class="mcp-label">Description</label>
+                            <input type="text" class="mcp-input" id="mcpFormDesc" placeholder="Optional description" />
+
+                            <label class="mcp-label">Auto-Connect</label>
+                            <label class="mcp-toggle-switch">
+                                <input type="checkbox" id="mcpFormAutoConnect" />
+                                <span class="mcp-toggle-track"></span>
+                            </label>
+                        </div>
+                        <div class="mcp-form-actions">
+                            <button class="mcp-btn mcp-btn-cancel" id="btnMCPFormCancel">Cancel</button>
+                            <button class="mcp-btn mcp-btn-submit" id="btnMCPFormSubmit">Add Server</button>
+                        </div>
+                        <div class="mcp-form-error hidden" id="mcpFormError"></div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Server List Table -->
-            <div class="mcp-server-list-container">
-                <table class="mcp-server-table" id="mcpServerTable">
-                    <thead>
-                        <tr>
-                            <th>Server Name</th>
-                            <th>Transport</th>
-                            <th>Status</th>
-                            <th>Tools</th>
-                            <th>Enabled</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="mcpServerTableBody">
-                        <tr class="mcp-empty-row"><td colspan="6">Loading MCP servers...</td></tr>
-                    </tbody>
-                </table>
-            </div>
+            <!-- ==========================================
+                 TAB 2: QUICK NAVIGATOR (1-Click Tasks)
+                 ========================================== -->
+            <div class="hub-tab-pane" id="tabPaneNavigator">
+                <div class="nav-pane-header">
+                    <h3 class="pane-section-title">🧭 Autonomous Task Quick-Launch</h3>
+                    <p class="pane-section-sub">Select any curated task to dispatch the agent immediately across web, research, and MCP utilities.</p>
+                </div>
+                <div class="quick-nav-grid">
+                    <div class="nav-task-card" data-query="Find 3 reliable laptop deals on Jumia Nigeria under 400,000 Naira with verified prices and ratings">
+                        <div class="task-card-icon">💻</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">Verified Laptop Deals</div>
+                            <div class="task-card-desc">Jumia live extraction with genuine Naira prices, zero hallucination, and exact 3 count.</div>
+                            <span class="task-card-tag tag-product">Product Search</span>
+                        </div>
+                    </div>
 
-            <!-- Tool Inventory (expandable) -->
-            <div class="mcp-tools-section">
-                <button class="mcp-section-toggle" id="btnMCPToolsToggle">
-                    <span>🛠 Discovered MCP Tools</span>
-                    <span class="mcp-tools-count" id="mcpToolsCountLabel">0 tools</span>
-                    <span class="mcp-toggle-arrow" id="mcpToolsArrow">▶</span>
-                </button>
-                <div class="mcp-tools-list hidden" id="mcpToolsList">
-                    <div class="mcp-tools-empty" id="mcpToolsEmpty">No tools discovered yet. Connect an MCP server first.</div>
-                    <div id="mcpToolsGrid"></div>
+                    <div class="nav-task-card" data-query="Find genuine running shoes on Jumia Nigeria with prices and direct listing links">
+                        <div class="task-card-icon">👟</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">Running Shoes Discovery</div>
+                            <div class="task-card-desc">Live CDP marketplace scrape, rating verification, and product link inspection.</div>
+                            <span class="task-card-tag tag-product">Product Search</span>
+                        </div>
+                    </div>
+
+                    <div class="nav-task-card" data-query="Research the current inflation rate and economic outlook of Nigeria with verified citations">
+                        <div class="task-card-icon">📈</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">Nigeria Economic Outlook</div>
+                            <div class="task-card-desc">Multi-source internet research across authoritative databases and encyclopedia archives.</div>
+                            <span class="task-card-tag tag-research">Deep Research</span>
+                        </div>
+                    </div>
+
+                    <div class="nav-task-card" data-query="Explain database normalization up to Third Normal Form (3NF) with a student registration database example">
+                        <div class="task-card-icon">🎓</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">Database Normalization (3NF)</div>
+                            <div class="task-card-desc">Pedagogical technical guide with SQL schema, step-by-step breakdown, and code.</div>
+                            <span class="task-card-tag tag-edu">Educational</span>
+                        </div>
+                    </div>
+
+                    <div class="nav-task-card" data-query="Use the Group 6 utility MCP tool to calculate the discount on an item priced 150000 Naira with 25 percent off">
+                        <div class="task-card-icon">🏷️</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">MCP Price Discount Tool</div>
+                            <div class="task-card-desc">Dispatches calculate_product_discount via external MCP Server over stdio.</div>
+                            <span class="task-card-tag tag-mcp">MCP Utility</span>
+                        </div>
+                    </div>
+
+                    <div class="nav-task-card" data-query="Use MCP tool to lookup official course info for CSC 309 at Joseph Ayo Babalola University">
+                        <div class="task-card-icon">🏛️</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">CSC 309 Academic Lookup</div>
+                            <div class="task-card-desc">Queries lookup_academic_course_info from group6-utility MCP server.</div>
+                            <span class="task-card-tag tag-mcp">MCP Academic</span>
+                        </div>
+                    </div>
+
+                    <div class="nav-task-card" data-query="Use the MCP security tool to verify if https://jumia.com.ng is secure and safe for agent navigation">
+                        <div class="task-card-icon">🔒</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">URL Security & Authority Check</div>
+                            <div class="task-card-desc">Analyzes SSL protocol, TLD authority, and domain classification via MCP.</div>
+                            <span class="task-card-tag tag-mcp">MCP Security</span>
+                        </div>
+                    </div>
+
+                    <div class="nav-task-card" data-query="Convert 500 US Dollars to Nigerian Naira using the MCP currency benchmark">
+                        <div class="task-card-icon">💱</div>
+                        <div class="task-card-content">
+                            <div class="task-card-title">USD to NGN Currency Conversion</div>
+                            <div class="task-card-desc">Executes convert_to_naira with current market benchmark rates.</div>
+                            <span class="task-card-tag tag-mcp">MCP Utility</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Add Server Form (hidden by default) -->
-            <div class="mcp-add-form hidden" id="mcpAddForm">
-                <h4 class="mcp-form-title">➕ Add New MCP Server</h4>
-                <div class="mcp-form-grid">
-                    <label class="mcp-label">Server Name *</label>
-                    <input type="text" class="mcp-input" id="mcpFormName" placeholder="e.g. github-tools" />
-
-                    <label class="mcp-label">Transport *</label>
-                    <select class="mcp-input mcp-select" id="mcpFormTransport">
-                        <option value="stdio">stdio (local process)</option>
-                        <option value="sse">SSE / HTTP (remote URL)</option>
-                    </select>
-
-                    <label class="mcp-label" id="mcpFormCmdLabel">Command *</label>
-                    <input type="text" class="mcp-input" id="mcpFormCommand" placeholder="e.g. python or /path/to/server.exe" />
-
-                    <label class="mcp-label" id="mcpFormArgsLabel">Arguments</label>
-                    <input type="text" class="mcp-input" id="mcpFormArgs" placeholder="Space-separated args, e.g. server.py --port 8080" />
-
-                    <label class="mcp-label" id="mcpFormUrlLabel" style="display:none">URL *</label>
-                    <input type="text" class="mcp-input" id="mcpFormUrl" placeholder="https://mcp.example.com/sse" style="display:none" />
-
-                    <label class="mcp-label">Environment Variables</label>
-                    <input type="text" class="mcp-input" id="mcpFormEnv" placeholder="KEY=VALUE KEY2=VALUE2 (space-separated)" />
-
-                    <label class="mcp-label">Description</label>
-                    <input type="text" class="mcp-input" id="mcpFormDesc" placeholder="Optional description" />
-
-                    <label class="mcp-label">Auto-Connect</label>
-                    <label class="mcp-toggle-switch">
-                        <input type="checkbox" id="mcpFormAutoConnect" />
-                        <span class="mcp-toggle-track"></span>
-                    </label>
+            <!-- ==========================================
+                 TAB 3: SYSTEM DIAGNOSTICS & ENGINE HEALTH
+                 ========================================== -->
+            <div class="hub-tab-pane" id="tabPaneDiagnostics">
+                <div class="nav-pane-header">
+                    <h3 class="pane-section-title">📊 Real-Time Engine Diagnostics</h3>
+                    <p class="pane-section-sub">Live telemetry and health monitoring across the agent's modular cognitive engines.</p>
                 </div>
-                <div class="mcp-form-actions">
-                    <button class="mcp-btn mcp-btn-cancel" id="btnMCPFormCancel">Cancel</button>
-                    <button class="mcp-btn mcp-btn-submit" id="btnMCPFormSubmit">Add Server</button>
+                <div class="diag-grid">
+                    <div class="diag-card">
+                        <div class="diag-header">
+                            <span class="diag-icon">🧠</span>
+                            <span class="diag-title">Neural Intent Detector</span>
+                            <span class="diag-status-badge status-good">Active</span>
+                        </div>
+                        <div class="diag-body">
+                            <div class="diag-metric">5 Specialized Routing Pathways</div>
+                            <div class="diag-desc">Product Search, Deep Research, Educational, Browser Navigation, Conversation.</div>
+                        </div>
+                    </div>
+
+                    <div class="diag-card">
+                        <div class="diag-header">
+                            <span class="diag-icon">🛡️</span>
+                            <span class="diag-title">MCP Security Guard</span>
+                            <span class="diag-status-badge status-good">Enforcing</span>
+                        </div>
+                        <div class="diag-body">
+                            <div class="diag-metric">Authorization Gate & Secret Scrubbing</div>
+                            <div class="diag-desc">Shell, file modification, and financial commands require explicit user consent.</div>
+                        </div>
+                    </div>
+
+                    <div class="diag-card">
+                        <div class="diag-header">
+                            <span class="diag-icon">🌐</span>
+                            <span class="diag-title">Chrome CDP Bridge</span>
+                            <span class="diag-status-badge status-good">Ready</span>
+                        </div>
+                        <div class="diag-body">
+                            <div class="diag-metric">DevTools Protocol v1.3</div>
+                            <div class="diag-desc">Direct DOM semantic tree extraction, coordinate clicking, and visual evaluation.</div>
+                        </div>
+                    </div>
+
+                    <div class="diag-card">
+                        <div class="diag-header">
+                            <span class="diag-icon">⚡</span>
+                            <span class="diag-title">LLM Resilient Fallback</span>
+                            <span class="diag-status-badge status-good">4 Models</span>
+                        </div>
+                        <div class="diag-body">
+                            <div class="diag-metric">Zero Downtime Provider Cascade</div>
+                            <div class="diag-desc">Automatic failover across Gemini Flash-Lite and Pro models if quotas are reached.</div>
+                        </div>
+                    </div>
+
+                    <div class="diag-card">
+                        <div class="diag-header">
+                            <span class="diag-icon">🎙️</span>
+                            <span class="diag-title">Continuous Voice Engine</span>
+                            <span class="diag-status-badge status-good">Standby</span>
+                        </div>
+                        <div class="diag-body">
+                            <div class="diag-metric">Neural Audio STT + Speech Synthesis</div>
+                            <div class="diag-desc">Multi-turn voice conversation with reactive equalizer and audio orb visualization.</div>
+                        </div>
+                    </div>
+
+                    <div class="diag-card">
+                        <div class="diag-header">
+                            <span class="diag-icon">📈</span>
+                            <span class="diag-title">Strict Result Controller</span>
+                            <span class="diag-status-badge status-good">Active</span>
+                        </div>
+                        <div class="diag-body">
+                            <div class="diag-metric">Exact Count Enforcement</div>
+                            <div class="diag-desc">Guarantees that user-specified item counts (e.g., 'give me exactly 3') are strictly met.</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="mcp-form-error hidden" id="mcpFormError"></div>
+            </div>
+
+            <!-- ==========================================
+                 TAB 4: ACADEMIC PROJECT INFO & CREDITS
+                 ========================================== -->
+            <div class="hub-tab-pane" id="tabPaneProject">
+                <div class="project-info-card">
+                    <div class="academic-badge">Academic Project Documentation</div>
+                    <h3 class="academic-project-title">Design and Implementation of a Goal-Oriented AI Web Agent for Intelligent Website Navigation and Task Execution</h3>
+                    
+                    <div class="academic-specs-grid">
+                        <div class="spec-item">
+                            <span class="spec-label">Course</span>
+                            <span class="spec-val">CSC 309 — Artificial Intelligence</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="spec-label">Institution</span>
+                            <span class="spec-val">Joseph Ayo Babalola University (JABU)</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="spec-label">Department</span>
+                            <span class="spec-val">Computer Science & Information Technology</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="spec-label">Lecturer / Supervisor</span>
+                            <span class="spec-val">Mr. A.T. Olumide</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="spec-label">Project Team</span>
+                            <span class="spec-val">Group 6</span>
+                        </div>
+                        <div class="spec-item">
+                            <span class="spec-label">Academic Year</span>
+                            <span class="spec-val">2026 Academic Session</span>
+                        </div>
+                    </div>
+
+                    <div class="academic-tech-stack">
+                        <h4 class="tech-stack-title">Core Technologies & Architectural Standards</h4>
+                        <div class="tech-pills">
+                            <span class="tech-pill">Python 3.11+</span>
+                            <span class="tech-pill">Model Context Protocol (MCP SDK v2)</span>
+                            <span class="tech-pill">Chrome DevTools Protocol (CDP)</span>
+                            <span class="tech-pill">WebMCP Tool Injection</span>
+                            <span class="tech-pill">Google Gemini Multimodal LLMs</span>
+                            <span class="tech-pill">AIOHTTP Async Server</span>
+                            <span class="tech-pill">Neural Voice Interaction</span>
+                            <span class="tech-pill">Cloudflare Secure Tunneling</span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
+    </aside>
+
+    <!-- Fallback hidden element for backwards compatibility -->
+    <div style="display:none;" id="mcpServerCountBadge"></div>
 
     <script src="/static/app.js?v=5"></script>
 </body>

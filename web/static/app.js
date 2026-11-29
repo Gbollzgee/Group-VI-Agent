@@ -1180,14 +1180,18 @@ window.addEventListener('DOMContentLoaded', () => {
     function renderServerTable(overview) {
         const tbody = $('mcpServerTableBody');
         const countBadge = $('mcpServerCountBadge');
+        const hubBadge = $('hubMcpBadge');
+        const tabBadge = $('tabMcpBadge');
         if (!tbody) return;
 
         const servers = overview.servers || {};
         const names = Object.keys(servers);
 
-        // Update panel toggle count
+        // Update badges across Hub toggle and tabs
         const connectedCount = names.filter(n => servers[n].status === 'connected').length;
         if (countBadge) countBadge.textContent = `${connectedCount} connected`;
+        if (hubBadge) hubBadge.textContent = `${connectedCount} MCP Active`;
+        if (tabBadge) tabBadge.textContent = connectedCount;
 
         if (names.length === 0) {
             tbody.innerHTML = '<tr class="mcp-empty-row"><td colspan="6">No MCP servers configured. Click ＋ Add Server to begin.</td></tr>';
@@ -1328,11 +1332,13 @@ window.addEventListener('DOMContentLoaded', () => {
     // Expose globally for inline onclick handlers
     window.mcpPanel = mcpPanel;
 
-    // ---- Init Panel UI ----
+    // ---- Init Hub & MCP Panel UI ----
     function initMCPPanel() {
-        const toggleBtn = $('mcpPanelToggle');
-        const panel = $('mcpPanel');
-        const arrow = $('mcpToggleArrow');
+        const hubToggleBtn = $('btnHubToggle');
+        const hubCloseBtn = $('btnHubClose');
+        const hubBackdrop = $('hubBackdrop');
+        const hubDrawer = $('hubDrawer');
+
         const addBtn = $('btnMCPAdd');
         const addForm = $('mcpAddForm');
         const cancelBtn = $('btnMCPFormCancel');
@@ -1343,14 +1349,67 @@ window.addEventListener('DOMContentLoaded', () => {
         const toolsArrow = $('mcpToolsArrow');
         const transport = $('mcpFormTransport');
 
-        if (!toggleBtn || !panel) return;
+        // Drawer open/close functions
+        function openHub(tabId = 'mcp') {
+            setHidden(hubBackdrop, false);
+            setHidden(hubDrawer, false);
+            switchTab(tabId);
+            loadMCPStatus();
+        }
 
-        // Panel open/close
-        toggleBtn.addEventListener('click', () => {
-            const isOpen = !panel.classList.contains('hidden');
-            setHidden(panel, isOpen);
-            if (arrow) arrow.classList.toggle('open', !isOpen);
-            if (!isOpen) loadMCPStatus();
+        function closeHub() {
+            setHidden(hubBackdrop, true);
+            setHidden(hubDrawer, true);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.hub-tab').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
+            });
+            document.querySelectorAll('.hub-tab-pane').forEach(pane => {
+                pane.classList.remove('active');
+            });
+            const targetPane = $(`tabPane${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`);
+            if (targetPane) targetPane.classList.add('active');
+        }
+
+        // Toggle button clicks
+        if (hubToggleBtn) {
+            hubToggleBtn.addEventListener('click', () => {
+                const isOpen = !hubDrawer.classList.contains('hidden');
+                if (isOpen) closeHub();
+                else openHub('mcp');
+            });
+        }
+        if (hubCloseBtn) hubCloseBtn.addEventListener('click', closeHub);
+        if (hubBackdrop) hubBackdrop.addEventListener('click', closeHub);
+
+        // Escape key closes hub
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && hubDrawer && !hubDrawer.classList.contains('hidden')) {
+                closeHub();
+            }
+        });
+
+        // Tab buttons switching
+        document.querySelectorAll('.hub-tab').forEach(tabBtn => {
+            tabBtn.addEventListener('click', () => {
+                const tabId = tabBtn.getAttribute('data-tab');
+                if (tabId) switchTab(tabId);
+            });
+        });
+
+        // Quick Navigator Task Cards click
+        document.querySelectorAll('.nav-task-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const query = card.getAttribute('data-query');
+                if (query && window.group6Agent) {
+                    closeHub();
+                    const inputEl = $('queryInput');
+                    if (inputEl) inputEl.value = query;
+                    window.group6Agent.submitQuery(query, false);
+                }
+            });
         });
 
         // Refresh
@@ -1433,9 +1492,9 @@ window.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // Auto-refresh every 15 seconds while panel is visible
+        // Auto-refresh every 15 seconds while drawer is open
         mcpRefreshInterval = setInterval(() => {
-            if (panel && !panel.classList.contains('hidden')) {
+            if (hubDrawer && !hubDrawer.classList.contains('hidden')) {
                 loadMCPStatus();
             }
         }, 15000);
