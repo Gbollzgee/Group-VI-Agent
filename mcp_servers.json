@@ -4,11 +4,25 @@
       "name": "group6-utility",
       "transport": "stdio",
       "command": "C:\\Users\\Laptop\\OneDrive\\Documenten\\group 6 agent\\.venv\\Scripts\\python.exe",
-      "args": ["C:\\Users\\Laptop\\OneDrive\\Documenten\\group 6 agent\\src\\mcp\\sample_server.py"],
+      "args": [
+        "C:\\Users\\Laptop\\OneDrive\\Documenten\\group 6 agent\\src\\mcp\\sample_server.py"
+      ],
       "env": {},
       "enabled": true,
       "auto_connect": true,
       "description": "Group 6 built-in utility server: currency conversion, discounts, academic course info, and URL security verification."
+    },
+    "jumia-live": {
+      "name": "jumia-live",
+      "transport": "rest",
+      "url": "https://api.jumia.com",
+      "api_key": "ash_live_upAWhXYiBFyAq4NatKAEcg5yZKbDQwiS",
+      "env": {
+        "JUMIA_API_KEY": "ash_live_upAWhXYiBFyAq4NatKAEcg5yZKbDQwiS"
+      },
+      "enabled": true,
+      "auto_connect": true,
+      "description": "Jumia e‑commerce MCP integration — product search, price extraction, and deal discovery on Jumia Nigeria."
     }
   }
 }
