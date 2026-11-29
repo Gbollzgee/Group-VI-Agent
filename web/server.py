@@ -37,6 +37,8 @@ from src.engines import (
     evaluation_engine,
     feedback_store,
 )
+from src.mcp import mcp_manager
+from src.mcp.security import MCPSecurityManager
 
 logger = logging.getLogger("group6.web")
 logging.basicConfig(level=logging.INFO)
@@ -102,6 +104,7 @@ class WebAgentManager:
 
         self.ws_clients = set()
         self.is_busy = False
+        self._mcp_initialized = False
 
         # Attach event listener to forward agent events to connected WebSocket clients
         self.agent.event.add_subscriber(self._on_agent_event)
@@ -488,6 +491,18 @@ class WebAgentManager:
         self.is_busy = True
         intent = "GENERAL_KNOWLEDGE"
         try:
+            # 0a. MCP server lazy initialization (once on first task)
+            if not self._mcp_initialized:
+                try:
+                    await mcp_manager.connect_all_enabled()
+                    mcp_tools = mcp_manager.get_all_tools()
+                    if mcp_tools:
+                        self.agent.registry.register_mcp(mcp_tools)
+                        logger.info(f"MCP: registered {len(mcp_tools)} tool(s) from connected servers.")
+                except Exception as mcp_err:
+                    logger.warning(f"MCP initialization error (non-fatal): {mcp_err}")
+                finally:
+                    self._mcp_initialized = True
             # 0. Safety & Permission Check for Sensitive Actions
             sensitive_desc = self._check_sensitive_action(query)
             if sensitive_desc:
@@ -723,6 +738,128 @@ async def websocket_handler(request):
 
 async def on_cleanup(app):
     await manager.close()
+    try:
+        await mcp_manager.disconnect_all()
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# MCP Management API Endpoints
+# ---------------------------------------------------------------------------
+
+async def mcp_list_servers(request):
+    """GET /api/mcp/servers — list all configured MCP servers and their status."""
+    try:
+        overview = mcp_manager.get_status_overview()
+        # Scrub secrets from env fields before returning to frontend
+        for srv in overview.get("servers", {}).values():
+            if "env" in srv:
+                srv["env"] = MCPSecurityManager.scrub_dict_secrets(srv["env"])
+        return web.json_response({"success": True, "data": overview})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_add_server(request):
+    """POST /api/mcp/servers — add a new MCP server configuration."""
+    try:
+        body = await request.json()
+        name = body.get("name", "").strip()
+        if not name:
+            return web.json_response({"success": False, "error": "Server name is required."}, status=400)
+        transport = body.get("transport", "stdio")
+        mcp_manager.add_server(
+            name=name,
+            transport=transport,
+            command=body.get("command"),
+            args=body.get("args", []),
+            env=body.get("env", {}),
+            url=body.get("url"),
+            headers=body.get("headers", {}),
+            enabled=body.get("enabled", True),
+            auto_connect=body.get("auto_connect", False),
+        )
+        return web.json_response({"success": True, "message": f"Server '{name}' added."})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_remove_server(request):
+    """DELETE /api/mcp/servers/{name} — remove an MCP server configuration."""
+    try:
+        name = request.match_info["name"]
+        await mcp_manager.disconnect_server(name)
+        mcp_manager.remove_server(name)
+        return web.json_response({"success": True, "message": f"Server '{name}' removed."})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_connect_server(request):
+    """POST /api/mcp/servers/{name}/connect — connect a specific MCP server."""
+    try:
+        name = request.match_info["name"]
+        await mcp_manager.connect_server(name)
+        # Refresh MCP tools in agent registry after connecting
+        mcp_tools = mcp_manager.get_all_tools()
+        if mcp_tools:
+            manager.agent.registry.register_mcp(mcp_tools)
+        return web.json_response({"success": True, "message": f"Server '{name}' connected."})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_disconnect_server(request):
+    """POST /api/mcp/servers/{name}/disconnect — disconnect a specific MCP server."""
+    try:
+        name = request.match_info["name"]
+        await mcp_manager.disconnect_server(name)
+        return web.json_response({"success": True, "message": f"Server '{name}' disconnected."})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_toggle_server(request):
+    """POST /api/mcp/servers/{name}/toggle — enable or disable a server."""
+    try:
+        name = request.match_info["name"]
+        body = await request.json()
+        enabled = bool(body.get("enabled", True))
+        mcp_manager.toggle_server(name, enabled)
+        return web.json_response({"success": True, "enabled": enabled})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_list_tools(request):
+    """GET /api/mcp/tools — list all MCP tools discovered from connected servers."""
+    try:
+        tools = mcp_manager.get_all_tools()
+        tool_list = []
+        for t in tools:
+            tool_list.append({
+                "name": t.name,
+                "description": getattr(t, "description", ""),
+                "server": getattr(t, "server_name", "unknown"),
+                "schema": getattr(t, "schema", {}),
+            })
+        return web.json_response({"success": True, "tools": tool_list, "count": len(tool_list)})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
+
+
+async def mcp_list_resources(request):
+    """GET /api/mcp/resources — list resources from all connected MCP servers."""
+    try:
+        overview = mcp_manager.get_status_overview()
+        all_resources = []
+        for srv_name, srv_info in overview.get("servers", {}).items():
+            for res in srv_info.get("resources", []):
+                all_resources.append({"server": srv_name, **res})
+        return web.json_response({"success": True, "resources": all_resources, "count": len(all_resources)})
+    except Exception as e:
+        return web.json_response({"success": False, "error": str(e)}, status=500)
 
 
 async def feedback_handler(request):
@@ -759,6 +896,17 @@ def create_app():
     app.router.add_post("/api/feedback", feedback_handler)
     app.router.add_get("/api/evaluations", evaluation_handler)
     app.router.add_get("/ws", websocket_handler)
+
+    # MCP Management API
+    app.router.add_get("/api/mcp/servers", mcp_list_servers)
+    app.router.add_post("/api/mcp/servers", mcp_add_server)
+    app.router.add_delete("/api/mcp/servers/{name}", mcp_remove_server)
+    app.router.add_post("/api/mcp/servers/{name}/connect", mcp_connect_server)
+    app.router.add_post("/api/mcp/servers/{name}/disconnect", mcp_disconnect_server)
+    app.router.add_post("/api/mcp/servers/{name}/toggle", mcp_toggle_server)
+    app.router.add_get("/api/mcp/tools", mcp_list_tools)
+    app.router.add_get("/api/mcp/resources", mcp_list_resources)
+
     app.router.add_static("/static/", path=STATIC_DIR, name="static")
     app.on_cleanup.append(on_cleanup)
     return app

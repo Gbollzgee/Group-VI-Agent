@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "group6-utility": {
+      "name": "group6-utility",
+      "transport": "stdio",
+      "command": "C:\\Users\\Laptop\\OneDrive\\Documenten\\group 6 agent\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\Users\\Laptop\\OneDrive\\Documenten\\group 6 agent\\src\\mcp\\sample_server.py"],
+      "env": {},
+      "enabled": true,
+      "auto_connect": true,
+      "description": "Group 6 built-in utility server: currency conversion, discounts, academic course info, and URL security verification."
+    }
+  }
+}

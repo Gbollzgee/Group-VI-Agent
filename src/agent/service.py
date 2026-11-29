@@ -42,6 +42,8 @@ class Agent(BaseAgent):
         sensitive_data: dict[str, str] = {},
         keep_alive: bool = False,
         hooks: list[BaseHook] | None = None,
+        use_mcp: bool = True,
+        mcp_manager = None,
     ) -> None:
         self.config = config
         self.browser = Browser(config=config)
@@ -49,9 +51,15 @@ class Agent(BaseAgent):
         self.browser.hooks = self.hook_runner
         self.context = Context(session=self.browser)
         self.use_web_mcp = use_web_mcp
+        self.use_mcp = use_mcp
+        
+        from src.mcp import mcp_manager as default_mcp_mgr
+        self.mcp_manager = (mcp_manager or default_mcp_mgr) if use_mcp else None
+
         self.registry = Registry(
             tools=BUILTIN_TOOLS + additional_tools + ([human_tool] if include_human_in_loop else []),
-            browser=self.browser if use_web_mcp else None
+            browser=self.browser if use_web_mcp else None,
+            mcp_manager=self.mcp_manager,
         )
         self.state = AgentState(
             max_steps=max_steps,

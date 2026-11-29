@@ -341,6 +341,104 @@
     <!-- Audio Beep / Feedback Elements -->
     <audio id="audioChime" preload="auto"></audio>
 
+    <!-- ============================================================
+         MCP SERVER MANAGEMENT PANEL (collapsible, bottom of page)
+         ============================================================ -->
+    <div class="mcp-panel-wrapper" id="mcpPanelWrapper">
+        <button class="mcp-panel-toggle" id="mcpPanelToggle" title="Toggle MCP Server Management">
+            <span class="mcp-toggle-icon">🔌</span>
+            <span class="mcp-toggle-label">MCP Servers</span>
+            <span class="mcp-server-count-badge" id="mcpServerCountBadge">0 connected</span>
+            <span class="mcp-toggle-arrow" id="mcpToggleArrow">▼</span>
+        </button>
+
+        <div class="mcp-panel hidden" id="mcpPanel">
+            <div class="mcp-panel-header">
+                <div class="mcp-header-left">
+                    <h3 class="mcp-panel-title">🔌 Model Context Protocol — Server Management</h3>
+                    <p class="mcp-panel-subtitle">Connect external capability servers to extend the agent's intelligence dynamically.</p>
+                </div>
+                <div class="mcp-header-actions">
+                    <button class="mcp-btn mcp-btn-refresh" id="btnMCPRefresh" title="Refresh server status">↻ Refresh</button>
+                    <button class="mcp-btn mcp-btn-add" id="btnMCPAdd" title="Add a new MCP server">＋ Add Server</button>
+                </div>
+            </div>
+
+            <!-- Server List Table -->
+            <div class="mcp-server-list-container">
+                <table class="mcp-server-table" id="mcpServerTable">
+                    <thead>
+                        <tr>
+                            <th>Server Name</th>
+                            <th>Transport</th>
+                            <th>Status</th>
+                            <th>Tools</th>
+                            <th>Enabled</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mcpServerTableBody">
+                        <tr class="mcp-empty-row"><td colspan="6">Loading MCP servers...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Tool Inventory (expandable) -->
+            <div class="mcp-tools-section">
+                <button class="mcp-section-toggle" id="btnMCPToolsToggle">
+                    <span>🛠 Discovered MCP Tools</span>
+                    <span class="mcp-tools-count" id="mcpToolsCountLabel">0 tools</span>
+                    <span class="mcp-toggle-arrow" id="mcpToolsArrow">▶</span>
+                </button>
+                <div class="mcp-tools-list hidden" id="mcpToolsList">
+                    <div class="mcp-tools-empty" id="mcpToolsEmpty">No tools discovered yet. Connect an MCP server first.</div>
+                    <div id="mcpToolsGrid"></div>
+                </div>
+            </div>
+
+            <!-- Add Server Form (hidden by default) -->
+            <div class="mcp-add-form hidden" id="mcpAddForm">
+                <h4 class="mcp-form-title">➕ Add New MCP Server</h4>
+                <div class="mcp-form-grid">
+                    <label class="mcp-label">Server Name *</label>
+                    <input type="text" class="mcp-input" id="mcpFormName" placeholder="e.g. github-tools" />
+
+                    <label class="mcp-label">Transport *</label>
+                    <select class="mcp-input mcp-select" id="mcpFormTransport">
+                        <option value="stdio">stdio (local process)</option>
+                        <option value="sse">SSE / HTTP (remote URL)</option>
+                    </select>
+
+                    <label class="mcp-label" id="mcpFormCmdLabel">Command *</label>
+                    <input type="text" class="mcp-input" id="mcpFormCommand" placeholder="e.g. python or /path/to/server.exe" />
+
+                    <label class="mcp-label" id="mcpFormArgsLabel">Arguments</label>
+                    <input type="text" class="mcp-input" id="mcpFormArgs" placeholder="Space-separated args, e.g. server.py --port 8080" />
+
+                    <label class="mcp-label" id="mcpFormUrlLabel" style="display:none">URL *</label>
+                    <input type="text" class="mcp-input" id="mcpFormUrl" placeholder="https://mcp.example.com/sse" style="display:none" />
+
+                    <label class="mcp-label">Environment Variables</label>
+                    <input type="text" class="mcp-input" id="mcpFormEnv" placeholder="KEY=VALUE KEY2=VALUE2 (space-separated)" />
+
+                    <label class="mcp-label">Description</label>
+                    <input type="text" class="mcp-input" id="mcpFormDesc" placeholder="Optional description" />
+
+                    <label class="mcp-label">Auto-Connect</label>
+                    <label class="mcp-toggle-switch">
+                        <input type="checkbox" id="mcpFormAutoConnect" />
+                        <span class="mcp-toggle-track"></span>
+                    </label>
+                </div>
+                <div class="mcp-form-actions">
+                    <button class="mcp-btn mcp-btn-cancel" id="btnMCPFormCancel">Cancel</button>
+                    <button class="mcp-btn mcp-btn-submit" id="btnMCPFormSubmit">Add Server</button>
+                </div>
+                <div class="mcp-form-error hidden" id="mcpFormError"></div>
+            </div>
+        </div>
+    </div>
+
     <script src="/static/app.js?v=5"></script>
 </body>
 </html>

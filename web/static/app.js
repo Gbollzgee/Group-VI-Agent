@@ -1134,3 +1134,320 @@ function formatMarkdownBasic(text) {
 window.addEventListener('DOMContentLoaded', () => {
     window.group6Agent = new Group6VoiceAgent();
 });
+
+
+// ============================================================
+// MCP SERVER MANAGEMENT PANEL — Group 6 AI Agent
+// Model Context Protocol Integration
+// ============================================================
+
+(function () {
+    'use strict';
+
+    let mcpRefreshInterval = null;
+
+    // ---- DOM Helpers ----
+    const $ = (id) => document.getElementById(id);
+
+    function setHidden(el, hidden) {
+        if (!el) return;
+        if (hidden) el.classList.add('hidden');
+        else el.classList.remove('hidden');
+    }
+
+    // ---- API Functions ----
+    async function apiGet(url) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+    }
+
+    async function apiPost(url, body) {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        return res.json();
+    }
+
+    async function apiDelete(url) {
+        const res = await fetch(url, { method: 'DELETE' });
+        return res.json();
+    }
+
+    // ---- Render Server Table ----
+    function renderServerTable(overview) {
+        const tbody = $('mcpServerTableBody');
+        const countBadge = $('mcpServerCountBadge');
+        if (!tbody) return;
+
+        const servers = overview.servers || {};
+        const names = Object.keys(servers);
+
+        // Update panel toggle count
+        const connectedCount = names.filter(n => servers[n].status === 'connected').length;
+        if (countBadge) countBadge.textContent = `${connectedCount} connected`;
+
+        if (names.length === 0) {
+            tbody.innerHTML = '<tr class="mcp-empty-row"><td colspan="6">No MCP servers configured. Click ＋ Add Server to begin.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = names.map(name => {
+            const srv = servers[name];
+            const status = srv.status || 'disconnected';
+            const statusClass = `mcp-status-${status.replace(/[^a-z]/g, '-')}`;
+            const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+            const transport = srv.transport || 'stdio';
+            const toolCount = (srv.tools || []).length;
+            const enabled = srv.enabled !== false;
+            const isConnected = status === 'connected';
+
+            return `<tr data-server="${escapeHtml(name)}">
+                <td style="font-weight:600;color:#e2e8f0;">${escapeHtml(name)}</td>
+                <td><span class="mcp-transport-badge">${escapeHtml(transport)}</span></td>
+                <td>
+                    <span class="mcp-status-badge ${statusClass}">
+                        <span class="mcp-status-dot"></span>${statusLabel}
+                    </span>
+                    ${srv.error ? `<div style="font-size:0.68rem;color:#ef4444;margin-top:3px;">${escapeHtml(String(srv.error).substring(0, 60))}</div>` : ''}
+                </td>
+                <td style="color:#818cf8;font-weight:700;">${toolCount}</td>
+                <td>
+                    <label class="mcp-toggle-switch">
+                        <input type="checkbox" ${enabled ? 'checked' : ''} onchange="mcpPanel.toggleServer('${escapeHtml(name)}', this.checked)" />
+                        <span class="mcp-toggle-track"></span>
+                    </label>
+                </td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${isConnected
+                        ? `<button class="mcp-btn mcp-btn-disconnect" onclick="mcpPanel.disconnectServer('${escapeHtml(name)}')">Disconnect</button>`
+                        : `<button class="mcp-btn mcp-btn-connect" onclick="mcpPanel.connectServer('${escapeHtml(name)}')">Connect</button>`}
+                    <button class="mcp-btn mcp-btn-remove" onclick="mcpPanel.removeServer('${escapeHtml(name)}')">Remove</button>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // ---- Render Tools ----
+    function renderTools(tools) {
+        const grid = $('mcpToolsGrid');
+        const empty = $('mcpToolsEmpty');
+        const countLabel = $('mcpToolsCountLabel');
+        if (!grid) return;
+
+        if (countLabel) countLabel.textContent = `${tools.length} tool${tools.length !== 1 ? 's' : ''}`;
+
+        if (tools.length === 0) {
+            setHidden(empty, false);
+            grid.innerHTML = '';
+            return;
+        }
+        setHidden(empty, true);
+        grid.className = 'mcp-tools-grid';
+        grid.innerHTML = tools.map(t => `
+            <div class="mcp-tool-card">
+                <div class="mcp-tool-name">${escapeHtml(t.name)}</div>
+                <div class="mcp-tool-server">📡 ${escapeHtml(t.server || 'unknown')}</div>
+                <div class="mcp-tool-desc">${escapeHtml(t.description || 'No description.')}</div>
+            </div>
+        `).join('');
+    }
+
+    // ---- Main Load Function ----
+    async function loadMCPStatus() {
+        try {
+            const data = await apiGet('/api/mcp/servers');
+            if (data.success) renderServerTable(data.data);
+        } catch (e) {
+            console.warn('[MCP] Could not load server status:', e.message);
+        }
+        try {
+            const toolData = await apiGet('/api/mcp/tools');
+            if (toolData.success) renderTools(toolData.tools || []);
+        } catch (e) {
+            // non-fatal
+        }
+    }
+
+    // ---- Panel Controller ----
+    const mcpPanel = {
+        async connectServer(name) {
+            try {
+                const r = await apiPost(`/api/mcp/servers/${encodeURIComponent(name)}/connect`, {});
+                if (!r.success) alert(`Connect failed: ${r.error}`);
+                await loadMCPStatus();
+            } catch (e) { alert(`Error: ${e.message}`); }
+        },
+
+        async disconnectServer(name) {
+            try {
+                await apiPost(`/api/mcp/servers/${encodeURIComponent(name)}/disconnect`, {});
+                await loadMCPStatus();
+            } catch (e) { alert(`Error: ${e.message}`); }
+        },
+
+        async removeServer(name) {
+            if (!confirm(`Remove MCP server "${name}"? This will disconnect it.`)) return;
+            try {
+                await apiDelete(`/api/mcp/servers/${encodeURIComponent(name)}`);
+                await loadMCPStatus();
+            } catch (e) { alert(`Error: ${e.message}`); }
+        },
+
+        async toggleServer(name, enabled) {
+            try {
+                await apiPost(`/api/mcp/servers/${encodeURIComponent(name)}/toggle`, { enabled });
+                await loadMCPStatus();
+            } catch (e) { alert(`Error: ${e.message}`); }
+        },
+
+        async addServer(formData) {
+            try {
+                const r = await apiPost('/api/mcp/servers', formData);
+                if (r.success) {
+                    await loadMCPStatus();
+                    return null;
+                } else {
+                    return r.error || 'Unknown error';
+                }
+            } catch (e) { return e.message; }
+        },
+    };
+
+    // Expose globally for inline onclick handlers
+    window.mcpPanel = mcpPanel;
+
+    // ---- Init Panel UI ----
+    function initMCPPanel() {
+        const toggleBtn = $('mcpPanelToggle');
+        const panel = $('mcpPanel');
+        const arrow = $('mcpToggleArrow');
+        const addBtn = $('btnMCPAdd');
+        const addForm = $('mcpAddForm');
+        const cancelBtn = $('btnMCPFormCancel');
+        const submitBtn = $('btnMCPFormSubmit');
+        const refreshBtn = $('btnMCPRefresh');
+        const toolsToggle = $('btnMCPToolsToggle');
+        const toolsList = $('mcpToolsList');
+        const toolsArrow = $('mcpToolsArrow');
+        const transport = $('mcpFormTransport');
+
+        if (!toggleBtn || !panel) return;
+
+        // Panel open/close
+        toggleBtn.addEventListener('click', () => {
+            const isOpen = !panel.classList.contains('hidden');
+            setHidden(panel, isOpen);
+            if (arrow) arrow.classList.toggle('open', !isOpen);
+            if (!isOpen) loadMCPStatus();
+        });
+
+        // Refresh
+        if (refreshBtn) refreshBtn.addEventListener('click', loadMCPStatus);
+
+        // Add form toggle
+        if (addBtn) addBtn.addEventListener('click', () => {
+            setHidden(addForm, false);
+            setHidden($('mcpFormError'), true);
+        });
+        if (cancelBtn) cancelBtn.addEventListener('click', () => setHidden(addForm, true));
+
+        // Transport switching (stdio vs sse)
+        if (transport) transport.addEventListener('change', () => {
+            const isSSE = transport.value === 'sse';
+            const cmdLabel = $('mcpFormCmdLabel');
+            const argsLabel = $('mcpFormArgsLabel');
+            const urlLabel = $('mcpFormUrlLabel');
+            const cmdInput = $('mcpFormCommand');
+            const argsInput = $('mcpFormArgs');
+            const urlInput = $('mcpFormUrl');
+            if (cmdLabel) cmdLabel.style.display = isSSE ? 'none' : '';
+            if (argsLabel) argsLabel.style.display = isSSE ? 'none' : '';
+            if (urlLabel) urlLabel.style.display = isSSE ? '' : 'none';
+            if (cmdInput) cmdInput.style.display = isSSE ? 'none' : '';
+            if (argsInput) argsInput.style.display = isSSE ? 'none' : '';
+            if (urlInput) urlInput.style.display = isSSE ? '' : 'none';
+        });
+
+        // Submit add server
+        if (submitBtn) submitBtn.addEventListener('click', async () => {
+            const name = $('mcpFormName')?.value.trim();
+            const tVal = transport?.value || 'stdio';
+            const errorEl = $('mcpFormError');
+
+            if (!name) {
+                if (errorEl) { errorEl.textContent = 'Server name is required.'; setHidden(errorEl, false); }
+                return;
+            }
+
+            const formData = { name, transport: tVal };
+            if (tVal === 'stdio') {
+                formData.command = $('mcpFormCommand')?.value.trim();
+                const argsRaw = $('mcpFormArgs')?.value.trim();
+                formData.args = argsRaw ? argsRaw.split(/\s+/) : [];
+            } else {
+                formData.url = $('mcpFormUrl')?.value.trim();
+            }
+
+            // Parse env vars
+            const envRaw = $('mcpFormEnv')?.value.trim();
+            const env = {};
+            if (envRaw) {
+                envRaw.split(/\s+/).forEach(pair => {
+                    const idx = pair.indexOf('=');
+                    if (idx > 0) env[pair.slice(0, idx)] = pair.slice(idx + 1);
+                });
+            }
+            formData.env = env;
+            formData.auto_connect = $('mcpFormAutoConnect')?.checked || false;
+
+            const err = await mcpPanel.addServer(formData);
+            if (err) {
+                if (errorEl) { errorEl.textContent = err; setHidden(errorEl, false); }
+            } else {
+                setHidden(addForm, true);
+                // Reset form
+                ['mcpFormName', 'mcpFormCommand', 'mcpFormArgs', 'mcpFormUrl', 'mcpFormEnv', 'mcpFormDesc'].forEach(id => {
+                    if ($(id)) $(id).value = '';
+                });
+            }
+        });
+
+        // Tools section toggle
+        if (toolsToggle && toolsList) {
+            toolsToggle.addEventListener('click', () => {
+                const isOpen = !toolsList.classList.contains('hidden');
+                setHidden(toolsList, isOpen);
+                if (toolsArrow) toolsArrow.textContent = isOpen ? '▶' : '▼';
+            });
+        }
+
+        // Auto-refresh every 15 seconds while panel is visible
+        mcpRefreshInterval = setInterval(() => {
+            if (panel && !panel.classList.contains('hidden')) {
+                loadMCPStatus();
+            }
+        }, 15000);
+
+        // Initial quiet load (to populate badge count)
+        loadMCPStatus();
+    }
+
+    // Run after DOM is ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initMCPPanel);
+    } else {
+        initMCPPanel();
+    }
+})();

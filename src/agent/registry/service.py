@@ -9,34 +9,75 @@ logger = logging.getLogger(__name__)
 class Registry:
     NON_TOOL_PARAMS = {"thought"}
 
-    def __init__(self, tools: list[Tool] = [], browser=None):
+    def __init__(self, tools: list[Tool] = [], browser=None, mcp_manager=None):
         self._static_tools: list[Tool] = list(tools)
-        self._dynamic_tools: list[Tool] = []
+        self._dynamic_tools: list[Tool] = []  # WebMCP website-provided tools
+        self._mcp_tools: list[Tool] = []      # External MCP server tools
         self.tools_registry: dict[str, Tool] = {tool.name: tool for tool in tools}
         self.extensions: dict = {}
         self.browser = browser
+        self.mcp_manager = mcp_manager
 
     @property
     def tools(self) -> list[Tool]:
-        return self._static_tools + self._dynamic_tools
+        return self._static_tools + self._dynamic_tools + self._mcp_tools
     
     def register_static(self, tools: list[Tool]) -> None:
         self._static_tools.extend(tools)
         self._sync()
 
     def register_dynamic(self, tools: list[Tool]) -> None:
-        """Replace the dynamic tool pool (called once per agent step)."""
+        """Replace the dynamic tool pool (WebMCP tools from active website)."""
         self._dynamic_tools = list(tools)
         self._sync()
 
+    def register_mcp(self, tools: list[Tool]) -> None:
+        """Replace the external MCP tool pool from connected MCP servers."""
+        self._mcp_tools = list(tools)
+        self._sync()
+
     def _sync(self) -> None:
-        """Synchronize the tools_registry dictionary with the current tool lists."""
-        registry = {t.name: t for t in self._dynamic_tools}
-        registry.update({t.name: t for t in self._static_tools})
+        """Synchronize the tools_registry dictionary with all tool pools without collisions."""
+        registry = {}
+        # Priority order: Static tools (native) -> WebMCP website tools -> External MCP tools
+        # If an external MCP tool name conflicts with a native tool, namespace it
+        static_names = {t.name for t in self._static_tools}
+        webmcp_names = {t.name for t in self._dynamic_tools}
+
+        for t in self._mcp_tools:
+            name = t.name
+            if name in static_names or name in webmcp_names:
+                server_prefix = getattr(t, "server_name", "ext")
+                name = f"mcp__{server_prefix}__{name}"
+                t.name = name
+            registry[name] = t
+
+        for t in self._dynamic_tools:
+            registry[t.name] = t
+
+        for t in self._static_tools:
+            registry[t.name] = t
+
         self.tools_registry = registry
 
+    async def refresh_mcp_tools(self) -> bool:
+        """Fetch and update external MCP tools from connected MCP servers."""
+        try:
+            from src.mcp import mcp_manager
+            mgr = self.mcp_manager or mcp_manager
+            tools = mgr.get_all_tools()
+            self.register_mcp(tools)
+            return True
+        except Exception as e:
+            logger.debug(f"Failed to refresh MCP tools: {e}")
+            return False
+
     async def refresh_dynamic_tools(self) -> bool:
-        """Fetch and update dynamic tools (WebMCP) from the browser."""
+        """Fetch and update dynamic tools (both WebMCP website tools and External MCP tools)."""
+        # 1. Refresh External MCP tools
+        await self.refresh_mcp_tools()
+
+        # 2. Refresh WebMCP website tools if browser is open
         if not self.browser:
             return False
 
@@ -111,9 +152,15 @@ class Registry:
         only the parameters defined in their schema through.
         """
         from src.tools import WebMCPTool
-        if isinstance(tool, WebMCPTool):
-            # WebMCPTools are sensitive to extra arguments; strictly filter to their schema
-            properties = tool.schema.get('properties', {})
+        try:
+            from src.mcp.tool import MCPTool
+        except ImportError:
+            MCPTool = None
+
+        if isinstance(tool, WebMCPTool) or (MCPTool and isinstance(tool, MCPTool)):
+            # MCP / WebMCP tools are sensitive to extra arguments; strictly filter to their schema
+            schema = getattr(tool, "schema", {})
+            properties = schema.get('properties', {}) if isinstance(schema, dict) else {}
             if properties:
                 allowed = set(properties.keys())
                 return {k: v for k, v in tool_params.items() if k in allowed}
