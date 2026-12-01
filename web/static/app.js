@@ -32,6 +32,18 @@ class Group6VoiceAgent {
         this.backstageEventCount = 0;
         this.isBackstageOpen = false;
 
+        // Voice Engine State Machine & Endpoint Detection
+        this.voiceState = 'IDLE'; // IDLE | LISTENING | USER_SPEAKING | ENDPOINT_DETECTED | PROCESSING | EXECUTING | SPEAKING | COMPLETED
+        this.endpointSilenceMs = 1000; // Configurable 1000ms endpoint silence threshold
+        this.speechSessionId = 0;
+        this.lastSpokenResponseId = null;
+        this.bargeInFrames = 0;
+        this.accumulatedTranscript = '';
+        this.lastSubmittedUtterance = '';
+        this.lastSubmittedAt = 0;
+        this.requestCounter = 0;
+        this.lastCompletedText = '';
+
         this.initDOMElements();
         this.initAmbientParticles();
         this.initSpeechSynthesis();
@@ -115,9 +127,12 @@ class Group6VoiceAgent {
         this.isTaskRunning = false;
         this.isAgentSpeaking = false;
         this.isUserSpeaking = false;
+        this.bargeInFrames = 0;
+        this.accumulatedTranscript = '';
         this.lastTranscriptFromNative = '';
 
         if (this.isVoiceCallActive && !this.isMuted) {
+            this.voiceState = 'LISTENING';
             this.setOrbState('listening', 'Voice Mode Active', 'Agent listening. Speak your goal hands-free...');
             this.liveTranscript.innerText = 'Listening for your voice...';
             this.liveTranscriptBox.style.borderColor = 'rgba(0, 240, 255, 0.45)';
@@ -134,6 +149,8 @@ class Group6VoiceAgent {
                     this.safeStartRecognition();
                 }
             }, 350);
+        } else {
+            this.voiceState = 'IDLE';
         }
     }
 
@@ -235,10 +252,24 @@ class Group6VoiceAgent {
                 });
             }
 
+            // Barge-in detection while AI is speaking (requires higher sustained threshold to ignore echo/noise)
+            if (this.isAgentSpeaking && !this.isMuted) {
+                if (normalized > 0.08) {
+                    this.bargeInFrames++;
+                    if (this.bargeInFrames >= 6) {
+                        this.bargeInFrames = 0;
+                        this.handleBargeIn();
+                    }
+                } else {
+                    this.bargeInFrames = 0;
+                }
+            }
+
             // Sensitive speech threshold (0.02 - reliable across laptop microphones)
             if (normalized > 0.02 && !this.isAgentSpeaking && !this.isMuted && !this.isTaskRunning) {
                 if (!this.isUserSpeaking) {
                     this.isUserSpeaking = true;
+                    this.voiceState = 'USER_SPEAKING';
                     this.voiceOrb.classList.add('orb-user-speaking');
                     this.voiceIndicatorPill.className = 'voice-indicator-pill indicator-speaking';
                     this.indicatorText.innerText = 'Voice Detected — Listening';
@@ -257,7 +288,7 @@ class Group6VoiceAgent {
                 clearTimeout(this.silenceTimer);
                 this.silenceTimer = setTimeout(() => {
                     this.handleSpeechSilence();
-                }, 1100);
+                }, this.endpointSilenceMs);
             }
 
             this.audioAnimId = requestAnimationFrame(checkVolume);
@@ -340,35 +371,35 @@ class Group6VoiceAgent {
 
             for (let i = event.resultIndex; i < event.results.length; ++i) {
                 if (event.results[i].isFinal) {
-                    finalStr += event.results[i][0].transcript;
+                    finalStr += event.results[i][0].transcript + ' ';
                 } else {
                     interim += event.results[i][0].transcript;
                 }
             }
 
-            const candidate = (finalStr || interim).trim();
+            if (finalStr.trim()) {
+                this.accumulatedTranscript = (this.accumulatedTranscript + ' ' + finalStr).trim();
+            }
+
+            const candidate = (this.accumulatedTranscript + (interim ? ' ' + interim : '')).trim();
             if (candidate) {
+                this.voiceState = 'USER_SPEAKING';
                 this.liveTranscript.innerText = `"${candidate}"`;
                 this.liveTranscriptBox.style.borderColor = 'rgba(0, 240, 255, 0.55)';
 
                 if (candidate.length > 2) {
                     clearTimeout(this.speechDebounceTimer);
                     this.speechDebounceTimer = setTimeout(() => {
-                        if (!this.isTaskRunning && !this.isAgentSpeaking && candidate.length > 2) {
-                            this.lastTranscriptFromNative = candidate;
-                            this.lastSpokenText = candidate;
-                            this.submitTask(candidate, true);
+                        const finalQuery = (this.accumulatedTranscript || candidate).trim();
+                        if (!this.isTaskRunning && !this.isAgentSpeaking && finalQuery.length > 2) {
+                            this.voiceState = 'ENDPOINT_DETECTED';
+                            this.accumulatedTranscript = '';
+                            this.lastTranscriptFromNative = finalQuery;
+                            this.lastSpokenText = finalQuery;
+                            this.submitTask(finalQuery, true);
                         }
-                    }, 800);
+                    }, this.endpointSilenceMs);
                 }
-            }
-
-            if (finalStr.trim().length > 2) {
-                clearTimeout(this.speechDebounceTimer);
-                const query = finalStr.trim();
-                this.lastTranscriptFromNative = query;
-                this.lastSpokenText = query;
-                this.submitTask(query, true);
             }
         };
 
@@ -423,21 +454,60 @@ class Group6VoiceAgent {
         }
     }
 
-    speak(text, onComplete) {
+    stopSpeaking() {
+        this.speechSessionId++;
+        clearTimeout(this.speakFallbackTimer);
+        if ('speechSynthesis' in window) {
+            try { this.speechSynthesis.cancel(); } catch (e) {}
+        }
+        this.isAgentSpeaking = false;
+        this.bargeInFrames = 0;
+        if (this.voiceOrb) {
+            this.voiceOrb.classList.remove('orb-ai-speaking');
+        }
+    }
+
+    handleBargeIn() {
+        if (!this.isAgentSpeaking) return;
+        console.log('[Voice] Barge-in detected — stopping AI speech and listening to user');
+        this.stopSpeaking();
+        this.accumulatedTranscript = '';
+        this.lastTranscriptFromNative = '';
+        this.resumeVoiceListening();
+    }
+
+    replayLastResponse() {
+        if (this.lastCompletedText) {
+            this.speak(this.lastCompletedText, null, null, true);
+        }
+    }
+
+    speak(text, onComplete, responseId = null, isManualReplay = false) {
         if (!('speechSynthesis' in window) || !text) {
+            this.voiceState = 'COMPLETED';
             this.resumeVoiceListening();
             if (onComplete) onComplete();
             return;
         }
 
-        // Completely silence mic recognition so AI does not hear itself
+        // Prevent duplicate playback of the same response unless explicitly replayed
+        if (responseId && !isManualReplay && responseId === this.lastSpokenResponseId) {
+            return;
+        }
+        if (responseId) {
+            this.lastSpokenResponseId = responseId;
+        }
+
+        // Cancel any active speech session cleanly
+        this.stopSpeaking();
+        const sessionId = this.speechSessionId;
+
+        // Silence native recognition while AI speaks; VAD remains active for barge-in
         this.safeStopRecognition();
         if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
             try { this.mediaRecorder.stop(); } catch (e) {}
         }
         this.audioChunks = [];
-        this.speechSynthesis.cancel();
-        clearTimeout(this.speakFallbackTimer);
 
         const utterance = new SpeechSynthesisUtterance(text);
         if (this.selectedVoice) {
@@ -447,39 +517,35 @@ class Group6VoiceAgent {
         utterance.pitch = 1.0;
 
         this.isAgentSpeaking = true;
+        this.voiceState = 'SPEAKING';
+        this.bargeInFrames = 0;
         this.voiceOrb.classList.add('orb-ai-speaking');
         this.voiceOrb.classList.remove('orb-user-speaking', 'orb-listening');
         this.voiceIndicatorPill.className = 'voice-indicator-pill indicator-speaking';
         this.indicatorText.innerText = 'Agent Speaking Aloud';
 
-        // Chrome on Windows anti-freeze watchdog
-        const keepAliveInterval = setInterval(() => {
-            if (this.speechSynthesis && this.speechSynthesis.speaking) {
-                this.speechSynthesis.pause();
-                this.speechSynthesis.resume();
-            } else {
-                clearInterval(keepAliveInterval);
-            }
-        }, 2500);
-
+        let finished = false;
         const finishSpeaking = () => {
-            clearInterval(keepAliveInterval);
+            if (finished || sessionId !== this.speechSessionId) return;
+            finished = true;
             clearTimeout(this.speakFallbackTimer);
             this.isAgentSpeaking = false;
+            this.voiceState = 'COMPLETED';
             this.voiceOrb.classList.remove('orb-ai-speaking');
-            
+
             // Re-arm listening with buffer so speaker audio finishes decaying
             setTimeout(() => {
+                if (sessionId !== this.speechSessionId) return;
                 this.resumeVoiceListening();
                 if (onComplete) onComplete();
             }, 400);
         };
 
-        const estimatedSeconds = Math.max(3, Math.min(20, (text.split(' ').length / 2.2)));
+        const estimatedSeconds = Math.max(4, Math.min(30, (text.split(' ').length / 2.0)));
         this.speakFallbackTimer = setTimeout(finishSpeaking, estimatedSeconds * 1000);
 
         utterance.onend = finishSpeaking;
-        utterance.onerror = () => finishSpeaking();
+        utterance.onerror = finishSpeaking;
         this.speechSynthesis.speak(utterance);
     }
 
@@ -783,12 +849,23 @@ class Group6VoiceAgent {
 
     submitTask(query, isVoice = false) {
         if (!query || !query.trim() || this.isTaskRunning) return;
+        const trimmed = query.trim();
+
+        // Prevent duplicate task execution from repeated speech/events
+        const now = Date.now();
+        if (trimmed === this.lastSubmittedUtterance && (now - this.lastSubmittedAt) < 2500) {
+            return;
+        }
+        this.lastSubmittedUtterance = trimmed;
+        this.lastSubmittedAt = now;
+        const requestId = `req_${now}_${++this.requestCounter}`;
 
         this.isTaskRunning = true;
+        this.voiceState = 'EXECUTING';
         this.feedStatusBadge.className = 'feed-status-badge status-running';
         this.feedStatusText.innerText = 'EXECUTING';
 
-        this.addUserMessage(query.trim(), isVoice);
+        this.addUserMessage(trimmed, isVoice);
         this.safeStopRecognition();
 
         this.resetStages();
@@ -797,7 +874,8 @@ class Group6VoiceAgent {
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
             this.ws.send(JSON.stringify({
                 action: 'execute',
-                query: query.trim()
+                query: trimmed,
+                request_id: requestId
             }));
         } else {
             this.showResult(false, '', 'WebSocket connection is offline. Please refresh the page.');
@@ -845,9 +923,9 @@ class Group6VoiceAgent {
                 }
 
                 if (data.completion_speech) {
-                    this.speak(data.completion_speech, () => {
-                        this.resumeVoiceListening();
-                    });
+                    this.lastCompletedText = data.completion_speech;
+                    const responseId = data.request_id || `resp_${Date.now()}`;
+                    this.speak(data.completion_speech, null, responseId);
                 } else {
                     this.resumeVoiceListening();
                 }
@@ -1405,9 +1483,9 @@ window.addEventListener('DOMContentLoaded', () => {
                 const query = card.getAttribute('data-query');
                 if (query && window.group6Agent) {
                     closeHub();
-                    const inputEl = $('queryInput');
+                    const inputEl = $('textInput');
                     if (inputEl) inputEl.value = query;
-                    window.group6Agent.submitQuery(query, false);
+                    window.group6Agent.submitTask(query, false);
                 }
             });
         });
