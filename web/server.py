@@ -24,6 +24,9 @@ from src.agent.events import AgentEvent, EventType
 from src.providers.google import ChatGoogle
 from google import genai
 from google.genai import types
+from src.memory.conversation_store import ConversationStore
+
+conv_store = ConversationStore()
 
 from src.engines import (
     ResultCountController,
@@ -909,6 +912,24 @@ async def mcp_list_tools(request):
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
 
+async def api_list_sessions(request):
+    """GET /api/sessions — list persisted conversation sessions."""
+    return web.json_response({"success": True, "sessions": conv_store.list_sessions()})
+
+
+async def api_create_session(request):
+    """POST /api/sessions — start a brand new conversation session."""
+    sid = conv_store.create_session()
+    return web.json_response({"success": True, "session_id": sid})
+
+
+async def api_get_session_messages(request):
+    """GET /api/sessions/{session_id}/messages — restore messages for a session."""
+    sid = request.match_info["session_id"]
+    msgs = conv_store.get_messages(sid)
+    return web.json_response({"success": True, "session_id": sid, "messages": msgs})
+
+
 async def mcp_list_resources(request):
     """GET /api/mcp/resources — list resources from all connected MCP servers."""
     try:
@@ -966,6 +987,9 @@ def create_app():
     app.router.add_post("/api/mcp/servers/{name}/toggle", mcp_toggle_server)
     app.router.add_get("/api/mcp/tools", mcp_list_tools)
     app.router.add_get("/api/mcp/resources", mcp_list_resources)
+app.router.add_get("/api/sessions", api_list_sessions)
+app.router.add_post("/api/sessions", api_create_session)
+app.router.add_get("/api/sessions/{session_id}/messages", api_get_session_messages)
 
     app.router.add_static("/static/", path=STATIC_DIR, name="static")
     app.on_cleanup.append(on_cleanup)
