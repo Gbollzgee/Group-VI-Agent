@@ -482,8 +482,39 @@ class Group6VoiceAgent {
         }
     }
 
+    /**
+     * Global TTS text-normalization layer: strips emojis, variation selectors,
+     * ZWJ sequences, and decorative symbols while preserving words, numbers,
+     * and punctuation. Chat UI keeps the original text; only TTS uses this.
+     */
+    normalizeTextForTTS(text) {
+        if (!text || typeof text !== 'string') return '';
+        let cleaned = text;
+        try {
+            // Remove all Unicode Extended_Pictographic emojis, regional indicators,
+            // skin-tone modifiers, keycap combining marks, ZWJ, and variation selectors
+            cleaned = cleaned.replace(
+                /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200D\uFE0E\uFE0F\u20E3]/gu,
+                ''
+            );
+        } catch (e) {
+            // Fallback for older JS engines without \p{Extended_Pictographic}
+            cleaned = cleaned.replace(
+                /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F1E6}-\u{1F1FF}\u200D\uFE0E\uFE0F\u20E3]/gu,
+                ''
+            );
+        }
+        // Remove standalone decorative symbols (checkmarks, arrows, stars, bullets)
+        cleaned = cleaned.replace(/[✓✔✕✖✗✘⚡★☆•●◆◇■□▲△▼▽➔➜➤]/g, '');
+        // Collapse multiple spaces and clean spaces before punctuation
+        cleaned = cleaned.replace(/\s+([.,!?;:])/g, '$1');
+        cleaned = cleaned.replace(/\s{2,}/g, ' ').trim();
+        return cleaned;
+    }
+
     speak(text, onComplete, responseId = null, isManualReplay = false) {
-        if (!('speechSynthesis' in window) || !text) {
+        const ttsText = this.normalizeTextForTTS(text);
+        if (!('speechSynthesis' in window) || !ttsText) {
             this.voiceState = 'COMPLETED';
             this.resumeVoiceListening();
             if (onComplete) onComplete();
@@ -509,7 +540,7 @@ class Group6VoiceAgent {
         }
         this.audioChunks = [];
 
-        const utterance = new SpeechSynthesisUtterance(text);
+        const utterance = new SpeechSynthesisUtterance(ttsText);
         if (this.selectedVoice) {
             utterance.voice = this.selectedVoice;
         }
@@ -541,7 +572,7 @@ class Group6VoiceAgent {
             }, 400);
         };
 
-        const estimatedSeconds = Math.max(4, Math.min(30, (text.split(' ').length / 2.0)));
+        const estimatedSeconds = Math.max(4, Math.min(30, (ttsText.split(' ').length / 2.0)));
         this.speakFallbackTimer = setTimeout(finishSpeaking, estimatedSeconds * 1000);
 
         utterance.onend = finishSpeaking;
