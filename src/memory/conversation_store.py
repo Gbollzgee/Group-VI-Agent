@@ -26,10 +26,26 @@ def _scrub_secrets(text: str) -> str:
     return _SECRET_PATTERN.sub("[REDACTED_SECRET]", text)
 
 
+_KNOWN_APPS = {
+    "whatsapp": "https://web.whatsapp.com/",
+    "youtube": "https://www.youtube.com/",
+    "google": "https://www.google.com/",
+    "jumia": "https://www.jumia.com.ng/",
+    "jabu": "https://eportal.jabu.edu.ng/",
+    "gmail": "https://mail.google.com/",
+    "github": "https://github.com/",
+}
+
+
 def _extract_urls(text: str) -> List[str]:
     if not text:
         return []
-    return list(dict.fromkeys(re.findall(r"https?://[^\s\)\]\">]+", text)))
+    urls = re.findall(r"https?://[^\s\)\]\">]+", text)
+    lower = text.lower()
+    for app, url in _KNOWN_APPS.items():
+        if re.search(rf"\b{app}\b", lower) and url not in urls:
+            urls.append(url)
+    return list(dict.fromkeys(urls))
 
 
 class ConversationStore:

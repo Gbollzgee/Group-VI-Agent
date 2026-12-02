@@ -397,17 +397,41 @@ class WebAgentManager:
         })
         await asyncio.sleep(0.3)
 
+        if not hasattr(self, "conversation_history"):
+            self.conversation_history = []
+
+        history_lines = []
+        for turn in self.conversation_history[-8:]:
+            role = "User" if turn["role"] == "user" else "AI"
+            history_lines.append(f"{role}: {turn['text']}")
+        history_block = "\n".join(history_lines) if history_lines else "(No prior messages)"
+
+        ql = query.lower()
+        wants_report = any(w in ql for w in ["report", "detailed", "in detail", "architecture", "comprehensive"])
+        format_note = (
+            "Provide a well-structured, detailed report with clear Markdown headings and bullet points."
+            if wants_report
+            else "Respond in natural, friendly, clear English. Keep it concise and conversational—do NOT add 'Executive Summary', 'Operational Status', or robotic report headings."
+        )
+
         api_key = os.environ.get("GOOGLE_API_KEY")
         client = genai.Client(api_key=api_key)
         prompt = (
-            f"You are the Group 6 Autonomous AI Agent. Provide an authoritative, high-clarity response to:\n\"{query}\"\n\n"
-            "Format with clean Markdown: include bullet points, bold key terms, and an executive summary.\n"
-            "Current Year: 2026. Ground your response in accurate factual reality.\n"
+            "You are the Group 6 Autonomous AI Agent, developed at Joseph Ayo Babalola University (JABU). "
+            "Use the recent conversation below to understand follow-up questions.\n\n"
+            f"Recent conversation:\n{history_block}\n\n"
+            f"User: {query}\n\n"
+            f"{format_note}\n"
             f"{count_instruction}"
         )
         content = await generate_with_model_fallback(client, prompt)
         if not content:
-            content = "Response synthesized."
+            content = "I'm sorry, I couldn't generate a response right now. Could you rephrase that?"
+
+        self.conversation_history.append({"role": "user", "text": query})
+        self.conversation_history.append({"role": "assistant", "text": content})
+        if len(self.conversation_history) > 20:
+            self.conversation_history = self.conversation_history[-20:]
 
         # Stage 3: Analysing
         await self.broadcast({
@@ -590,9 +614,31 @@ class WebAgentManager:
                 task_memory.record(query, "AUTHORIZATION_REQUIRED", True, "Paused for user authorization")
                 return
 
+            # 0b. Persistent Conversational Memory & Reference Resolution
+            if not hasattr(self, "session_id"):
+                self.session_id = conv_store.create_session()
+            conv_store.add_message(self.session_id, "user", query)
+            resolved_query, direct_reply = conv_store.resolve_follow_up(self.session_id, query)
+            if direct_reply:
+                conv_store.add_message(self.session_id, "assistant", direct_reply, "CONVERSATION")
+                await self.broadcast({
+                    "type": "task_completed",
+                    "success": True,
+                    "stage": "display_result",
+                    "title": "Memory Recall",
+                    "detail": "Retrieved from conversation history.",
+                    "content": direct_reply,
+                    "completion_speech": re.sub(r"[*_`#]+", "", direct_reply).strip(),
+                })
+                return
+            if resolved_query != query:
+                logger.info(f"Reference resolved: '{query}' -> '{resolved_query}'")
+                query = resolved_query
+
             # 1. Detect Intent and Extract Parameters
             intent_data = IntentDetector.detect(query)
             intent = intent_data.get("intent", "GENERAL_KNOWLEDGE")
+            conv_store.record_task(self.session_id, query, intent, "completed", query)
             ack_speech = intent_data.get("ack", "Working on your request right away.")
             req_count = intent_data.get("requested_count")
 
@@ -987,9 +1033,9 @@ def create_app():
     app.router.add_post("/api/mcp/servers/{name}/toggle", mcp_toggle_server)
     app.router.add_get("/api/mcp/tools", mcp_list_tools)
     app.router.add_get("/api/mcp/resources", mcp_list_resources)
-app.router.add_get("/api/sessions", api_list_sessions)
-app.router.add_post("/api/sessions", api_create_session)
-app.router.add_get("/api/sessions/{session_id}/messages", api_get_session_messages)
+    app.router.add_get("/api/sessions", api_list_sessions)
+    app.router.add_post("/api/sessions", api_create_session)
+    app.router.add_get("/api/sessions/{session_id}/messages", api_get_session_messages)
 
     app.router.add_static("/static/", path=STATIC_DIR, name="static")
     app.on_cleanup.append(on_cleanup)
