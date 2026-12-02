@@ -1,0 +1,11 @@
+.venv/
+.git/
+__pycache__/
+*.pyc
+.env
+bin/
+scratch/
+data/
+*.docx
+*.pdf
+*.pptx

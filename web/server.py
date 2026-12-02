@@ -1037,16 +1037,23 @@ def create_app():
     app.router.add_post("/api/sessions", api_create_session)
     app.router.add_get("/api/sessions/{session_id}/messages", api_get_session_messages)
 
+    app.router.add_get("/health", health_handler)
     app.router.add_static("/static/", path=STATIC_DIR, name="static")
     app.on_cleanup.append(on_cleanup)
     return app
 
 
+async def health_handler(request):
+    """GET /health — Railway / container health-check endpoint."""
+    return web.json_response({"status": "ok", "service": "group6-ai-agent"})
+
+
 if __name__ == "__main__":
     app = create_app()
+    host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 8000))
     print(f"\n==================================================================")
     print(f"  🌟 Group 6 AI Project - Web Agent & Voice Interface Server")
-    print(f"  Server running at: http://localhost:{port}")
+    print(f"  Server running at: http://{host}:{port}")
     print(f"==================================================================\n")
-    web.run_app(app, host="127.0.0.1", port=port)
+    web.run_app(app, host=host, port=port)
