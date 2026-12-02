@@ -31,7 +31,13 @@ logger = logging.getLogger("group6.planner")
 _CONVERSATION_EXACT = {
     "hello", "hi", "hey", "good morning", "good afternoon", "good evening",
     "how are you", "who are you", "what can you do", "what are you",
-    "introduce yourself",
+    "introduce yourself", "what is your name", "are you a human", "who created you",
+    "thank you", "thanks", "thanks a lot", "you're amazing", "i appreciate your help",
+    "sorry for disturbing you", "goodbye", "bye", "see you later", "goodnight",
+    "that's all for now", "i'm fine", "i'm not having a good day", "i'm bored",
+    "tell me a joke", "can you motivate me", "can you browse the internet",
+    "can you open websites", "can you search jumia", "can you fill online forms",
+    "can you answer normal questions", "what time is it", "what is the date",
 }
 
 _RESEARCH_SIGNALS = [

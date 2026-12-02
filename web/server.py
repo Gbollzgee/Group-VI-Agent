@@ -442,27 +442,87 @@ class WebAgentManager:
         })
 
     async def execute_conversation(self, query: str, intent_data: dict):
-        """Handles casual greetings and assistant identity questions."""
-        content = (
-            "### 🌟 Group 6 Autonomous AI Agent\n\n"
-            "Hello! I am the **Group 6 Goal-Oriented Autonomous AI Web Agent**, designed for intelligent website navigation, "
-            "genuine product discovery on Jumia Nigeria, deep multi-source internet research, and technical education.\n\n"
-            "**What I can do for you:**\n"
-            "- 👟 **Verified Product Discovery:** Find genuine shoes, laptops, and phones on Jumia with 100% verified prices, images, and links.\n"
-            "- 📚 **Deep Research:** Research current affairs, Nigeria's economy, international developments, and historical events.\n"
-            "- 💻 **Technical Education:** Explain programming concepts (Python, APIs, database normalization) with practical examples.\n"
-            "- 🌐 **Autonomous Browser Navigation:** Open web apps, navigate live sites via Chrome CDP, and perform automated tasks.\n"
-            "- 🎙️ **Hands-Free Continuous Voice:** Speak your commands naturally through real-time speech interaction."
+        """Handles natural conversation, greetings, identity, follow-ups, and emotional awareness."""
+        from datetime import datetime
+        now_str = datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")
+
+        if not hasattr(self, "conversation_history"):
+            self.conversation_history = []
+
+        history_lines = []
+        for turn in self.conversation_history[-8:]:
+            role = "User" if turn["role"] == "user" else "AI"
+            history_lines.append(f"{role}: {turn['text']}")
+        history_block = "\n".join(history_lines) if history_lines else "(No prior messages yet)"
+
+        system_instruction = (
+            "You are the Group 6 Autonomous AI Agent, developed by Group 6 as an Artificial Intelligence project "
+            "at Joseph Ayo Babalola University (JABU). "
+            "Personality: friendly, welcoming, respectful, confident without arrogance, conversational rather than robotic, "
+            "helpful, patient, and clear. Use occasional appropriate emojis (not excessive). "
+            "Rules:\n"
+            "1. Respond naturally to greetings, introductions, appreciation, farewells, jokes, motivation, time/date questions, "
+            "emotional remarks, capability questions, and follow-up questions.\n"
+            "2. Use the conversation history for context. Do NOT repeatedly introduce yourself if you already did in this conversation.\n"
+            "3. Do NOT force website navigation into casual chat, and do NOT fabricate completed actions or research results.\n"
+            "4. Keep responses concise and natural (1-3 sentences for casual chat; clear bullet points if asked what you can do).\n"
+            f"5. Current local date and time: {now_str}."
         )
-        spoken_text = "Hello! I am your Group 6 Autonomous AI Agent, ready for product discovery, deep research, and web navigation. How can I help you today?"
+
+        prompt = (
+            f"Recent conversation:\n{history_block}\n\n"
+            f"User: {query}\n"
+            "Respond naturally as the Group 6 Autonomous AI Agent:"
+        )
+
+        reply = None
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if api_key:
+            try:
+                client = genai.Client(api_key=api_key)
+                resp = await asyncio.to_thread(
+                    client.models.generate_content,
+                    model="gemini-3.5-flash-lite",
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.7,
+                        max_output_tokens=300,
+                    ),
+                )
+                if resp and getattr(resp, "text", None):
+                    reply = resp.text.strip()
+            except Exception as e:
+                logger.warning(f"Conversational LLM fallback triggered: {e}")
+
+        if not reply:
+            ql = query.lower().strip()
+            if any(w in ql for w in ["thank", "appreciate"]):
+                reply = "You're very welcome! 😊 Happy to help. Let me know if you need anything else."
+            elif any(w in ql for w in ["bye", "goodbye", "see you", "goodnight"]):
+                reply = "Goodbye! It was great assisting you. Have a wonderful day!"
+            elif "joke" in ql:
+                reply = "Why did the computer go to the doctor? Because it had a virus! 😂"
+            elif "time" in ql or "date" in ql:
+                reply = f"The current local time is {now_str}."
+            else:
+                reply = "Hello! I'm your Group 6 Autonomous AI Agent. How can I assist you today?"
+
+        self.conversation_history.append({"role": "user", "text": query})
+        self.conversation_history.append({"role": "assistant", "text": reply})
+        if len(self.conversation_history) > 20:
+            self.conversation_history = self.conversation_history[-20:]
+
+        # Keep spoken text clean (strip markdown bold/bullets for natural TTS)
+        spoken_text = re.sub(r"[*_`#]+", "", reply).replace("\n- ", ", ").strip()
 
         await self.broadcast({
             "type": "task_completed",
             "success": True,
             "stage": "display_result",
-            "title": "Group 6 AI Ready",
-            "detail": "Assistant overview displayed below.",
-            "content": content,
+            "title": "Conversational Response",
+            "detail": "Responded naturally.",
+            "content": reply,
             "completion_speech": spoken_text,
         })
 
