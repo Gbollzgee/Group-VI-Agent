@@ -172,11 +172,13 @@ class IntentDetector:
                 confidence="high"
             )
 
-        # 3. Browser Action (explicit navigation / site interaction)
-        if any(sig in q_lower for sig in _BROWSER_SIGNALS):
+        # 3. Browser Action (explicit navigation / URL / site interaction)
+        has_url = bool(re.search(r"https?://|www\.|\b\w+\.(com|ng|edu|org|net|io)\b", q_lower))
+        has_nav_verb = bool(re.match(r"^(open|visit|go to|navigate to|launch|browse|click)\b", q_lower))
+        if any(sig in q_lower for sig in _BROWSER_SIGNALS) or has_url or has_nav_verb:
             return cls._make(
                 "BROWSER_ACTION", q_raw, requested_count,
-                "Launching browser to execute this task on the target website.",
+                "Opening the target website in the browser.",
                 confidence="high"
             )
 
