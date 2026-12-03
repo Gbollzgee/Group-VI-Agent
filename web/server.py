@@ -90,8 +90,7 @@ class WebAgentManager:
 
     def __init__(self):
         self.llm = ChatGoogle(model="gemini-flash-lite-latest")
-        headless_mode = os.environ.get("HEADLESS", "false").lower() == "true"
-        self.config = BrowserConfig(browser="chrome", headless=headless_mode)
+        self.config = BrowserConfig(browser="chrome", headless=False)
         self.agent = Agent(
             config=self.config,
             llm=self.llm,
@@ -1078,10 +1077,9 @@ async def health_handler(request):
 
 if __name__ == "__main__":
     app = create_app()
-    host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 8000))
     print(f"\n==================================================================")
     print(f"  🌟 Group 6 AI Project - Web Agent & Voice Interface Server")
-    print(f"  Server running at: http://{host}:{port}")
+    print(f"  Server running at: http://localhost:{port}")
     print(f"==================================================================\n")
-    web.run_app(app, host=host, port=port)
+    web.run_app(app, host="127.0.0.1", port=port)

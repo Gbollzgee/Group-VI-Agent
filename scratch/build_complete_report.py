@@ -675,8 +675,43 @@ def render_table_4_4(doc):
             r = p.add_run(val)
             format_run(r, size_pt=9.5, bold=(i == 2))
 
+def append_final_system_audit_section(doc):
+    doc.add_page_break()
+    h = doc.add_paragraph()
+    h.paragraph_format.space_before = Pt(6)
+    h.paragraph_format.space_after = Pt(6)
+    r = h.add_run("CHAPTER 6: FINAL SYSTEM AUDIT, MCP INTEGRATION & VOICE ENGINE STABILIZATION")
+    format_run(r, size_pt=14, bold=True)
+
+    sections = [
+        (
+            "6.1 System Control Hub & Quick Navigator",
+            "A coordinated System Control Hub drawer was integrated into the web interface (web/static/index.html, web/static/app.js) with a top-right toggle badge displaying live active MCP server counts (2 MCP Active). Inside the Hub, the Quick Navigator tab provides one-click autonomous task cards—including Jumia Marketplace (Live MCP), Jumia Phone Deals, and JABU e-Portal (https://eportal.jabu.edu.ng/)—which dispatch directly to the agent execution pipeline via submitTask()."
+        ),
+        (
+            "6.2 External MCP Server Integration (Jumia Live & Group 6 Utility)",
+            "The Model Context Protocol (MCP) configuration (mcp_servers.json) was extended with the jumia-live REST server alongside the built-in group6-utility stdio server. API keys are stored in .env and masked in /api/mcp/servers responses."
+        ),
+        (
+            "6.3 Voice Engine Repair & Production Hardening",
+            "The voice pipeline in web/static/app.js was stabilized with: (1) idempotent speech synthesis session tracking (speechSessionId and lastSpokenResponseId) to eliminate duplicate TTS playback; (2) a configurable 1000ms Voice Activity Detection (VAD) endpoint silence threshold with accumulated transcript buffering so brief mid-sentence pauses do not trigger premature execution; (3) browser echoCancellation, noiseSuppression, and autoGainControl combined with sustained-threshold barge-in detection (handleBargeIn) so the agent does not listen to its own voice while still allowing genuine user interruption; and (4) 2.5-second utterance deduplication with unique request_id tracking."
+        ),
+    ]
+    for title, body in sections:
+        p_t = doc.add_paragraph()
+        p_t.paragraph_format.space_before = Pt(8)
+        p_t.paragraph_format.space_after = Pt(3)
+        rt = p_t.add_run(title)
+        format_run(rt, size_pt=11.5, bold=True)
+
+        p_b = doc.add_paragraph()
+        p_b.paragraph_format.space_after = Pt(6)
+        rb = p_b.add_run(body)
+        format_run(rb, size_pt=10.5)
+
 if __name__ == "__main__":
     doc = generate_document()
+    append_final_system_audit_section(doc)
     output_path = Path("C:/Users/Laptop/OneDrive/Documenten/group 6 agent/Group 6 Report.docx")
     doc.save(str(output_path))
     print(f"[OK] Document generated at: {output_path}")
