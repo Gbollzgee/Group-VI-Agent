@@ -18,7 +18,7 @@ dependencies = [
     "ollama>=0.5.1",
     "cerebras-cloud-sdk>=1.50.1",
     "litellm>=1.72.0",
-    "mistralai>=1.9.11",
+    "mistralai==1.12.4",
     "httpx>=0.28.1",
     "markdownify>=1.2.0",
     "pymupdf>=1.24.0",
