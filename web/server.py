@@ -90,7 +90,8 @@ class WebAgentManager:
 
     def __init__(self):
         self.llm = ChatGoogle(model="gemini-flash-lite-latest")
-        self.config = BrowserConfig(browser="chrome", headless=False)
+        headless_mode = os.environ.get("HEADLESS", "false").lower() == "true"
+        self.config = BrowserConfig(browser="chrome", headless=headless_mode)
         self.agent = Agent(
             config=self.config,
             llm=self.llm,
