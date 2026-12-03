@@ -32,7 +32,7 @@ async def click_tool(index: int, session: Browser = None):
 
 
 @Tool('type_tool', model=Type)
-async def type_tool(index: int, text: str, clear: Literal['True', 'False'] = 'False', press_enter: Literal['True', 'False'] = 'False', session: Browser = None):
+async def type_tool(index: int, text: str, clear: bool | str = False, press_enter: bool | str = False, session: Browser = None):
     '''Types text into input fields, text areas, search boxes, or any editable element. Can optionally clear existing content before typing.'''
     element = await session.get_element_by_index(index=index)
     print(f'[TYPE] label={index} | tag=<{element.tag}> | role={element.role} | name={element.name!r} | attrs={element.attributes} | xpath={element.xpath.get("element", "")} | text={text!r}')
@@ -40,11 +40,11 @@ async def type_tool(index: int, text: str, clear: Literal['True', 'False'] = 'Fa
     if xpath:
         await session.scroll_into_view(xpath)
     await session.click_at(element.center.x, element.center.y)
-    if clear == 'True':
+    if str(clear).lower() == 'true':
         await session.key_press('Control+a')
         await session.key_press('Backspace')
     await session.type_text(text, delay_ms=50)
-    if press_enter == 'True':
+    if str(press_enter).lower() == 'true':
         await session.key_press('Enter')
         await session._wait_for_page(timeout=8.0)
     return f'Typed {text} in element at label {index}'
