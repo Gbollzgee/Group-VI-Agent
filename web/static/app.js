@@ -512,7 +512,7 @@ class Group6VoiceAgent {
         return cleaned;
     }
 
-    speak(text, onComplete, responseId = null, isManualReplay = false) {
+    speak(text, onComplete, responseId = null, isManualReplay = false, autoResume = true) {
         const ttsText = this.normalizeTextForTTS(text);
         if (!('speechSynthesis' in window) || !ttsText) {
             this.voiceState = 'COMPLETED';
@@ -567,7 +567,9 @@ class Group6VoiceAgent {
             // Re-arm listening with buffer so speaker audio finishes decaying
             setTimeout(() => {
                 if (sessionId !== this.speechSessionId) return;
-                this.resumeVoiceListening();
+                if (autoResume) {
+                    this.resumeVoiceListening();
+                }
                 if (onComplete) onComplete();
             }, 400);
         };
@@ -956,9 +958,27 @@ class Group6VoiceAgent {
                 if (data.completion_speech) {
                     this.lastCompletedText = data.completion_speech;
                     const responseId = data.request_id || `resp_${Date.now()}`;
-                    this.speak(data.completion_speech, null, responseId);
+                    if (data.end_voice_session) {
+                        this.speak(
+                            data.completion_speech,
+                            () => {
+                                if (this.isVoiceCallActive) {
+                                    this.endVoiceCall();
+                                }
+                            },
+                            responseId,
+                            false,
+                            false
+                        );
+                    } else {
+                        this.speak(data.completion_speech, null, responseId);
+                    }
                 } else {
-                    this.resumeVoiceListening();
+                    if (data.end_voice_session && this.isVoiceCallActive) {
+                        this.endVoiceCall();
+                    } else {
+                        this.resumeVoiceListening();
+                    }
                 }
                 break;
 

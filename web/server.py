@@ -618,6 +618,33 @@ class WebAgentManager:
             if not hasattr(self, "session_id"):
                 self.session_id = conv_store.create_session()
             conv_store.add_message(self.session_id, "user", query)
+
+            # 0c. Smart Farewell Detection (Text & Voice)
+            ql_clean = re.sub(r"[.!?,]+$", "", query.lower().strip())
+            is_meta_farewell = any(
+                ql_clean.startswith(p) or p in ql_clean
+                for p in ["what does", "what is", "mean", "meaning", "write a", "containing the word", "define ", "explain "]
+            )
+            farewell_phrases = [
+                r"^(okay,?\s*)?(goodbye|bye|bye-bye|good\s*bye)$",
+                r"^(see you later|see you|talk to you later|catch you later|take care)$",
+                r"^(that'?s all for now|i'?m done|we'?re done|nothing else)$",
+                r"^i think that'?s all\.?\s*(bye|goodbye)$",
+            ]
+            if not is_meta_farewell and any(re.match(pat, ql_clean) for pat in farewell_phrases):
+                farewell_msg = "Goodbye! Have a wonderful day ahead, and feel free to reach out whenever you need anything else. Take care!"
+                conv_store.add_message(self.session_id, "assistant", farewell_msg, "FAREWELL")
+                await self.broadcast({
+                    "type": "task_completed",
+                    "success": True,
+                    "stage": "display_result",
+                    "title": "Session Ended",
+                    "detail": "Farewell delivered.",
+                    "content": farewell_msg,
+                    "completion_speech": farewell_msg,
+                    "end_voice_session": True,
+                })
+                return
             resolved_query, direct_reply = conv_store.resolve_follow_up(self.session_id, query)
             if direct_reply:
                 conv_store.add_message(self.session_id, "assistant", direct_reply, "CONVERSATION")
